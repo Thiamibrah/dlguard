@@ -6,6 +6,8 @@
 
 > Trie et sécurise ton dossier Téléchargements en une commande.
 
+![Démo de dlguard](docs/demo.gif)
+
 Ton dossier `Downloads` est plein de zip jamais ouverts, d'installeurs dont tu ne te souviens plus
 et de doublons ? **dlguard** les trouve, vérifie que les exécutables sont dignes de confiance
 et nettoie pour toi, sans rien supprimer définitivement (tout passe par la Corbeille).
@@ -46,6 +48,13 @@ dlguard clean --empty --dups      # envoie fichiers vides et doublons à la Corb
 | cassé | fichier vide, téléchargement raté |
 
 dlguard ne remplace pas un antivirus : il t'aide à savoir **quoi** vérifier.
+
+## Régénérer la démo
+
+```bash
+pip install pillow
+python demo/make_gif.py   # crée un faux dossier Téléchargements et produit docs/demo.gif
+```
 
 ## Licence
 

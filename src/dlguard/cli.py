@@ -28,6 +28,10 @@ def human(n: float) -> str:
     return f"{n:.1f} To"
 
 
+def plural(n: int, one: str, many: str) -> str:
+    return one if n <= 1 else many
+
+
 def short(p: Path) -> str:
     try:
         return "~\\" + str(p.relative_to(Path.home()))
@@ -63,14 +67,15 @@ def report(entries: list[Entry]) -> None:
     empty = [e for e in entries if e.empty]
     dups = [e for e in entries if e.dup_of and not e.protected]
     reclaim = sum(e.size for e in dups)
+    n_susp = sum(e.risk == "suspect" for e in entries)
 
     console.print(Panel.fit(
-        f"[bold]{len(entries)}[/] fichiers analysés · "
-        f"[cyan]{len(unused)}[/] archives jamais extraites · "
-        f"[red]{sum(e.risk == 'suspect' for e in entries)}[/] suspects · "
+        f"[bold]{len(entries)}[/] {plural(len(entries), 'fichier analysé', 'fichiers analysés')} · "
+        f"[cyan]{len(unused)}[/] {plural(len(unused), 'archive jamais extraite', 'archives jamais extraites')} · "
+        f"[red]{n_susp}[/] {plural(n_susp, 'suspect', 'suspects')} · "
         f"[yellow]{sum(e.risk == 'attention' for e in entries)}[/] à vérifier · "
-        f"[magenta]{len(empty)}[/] vides · "
-        f"[blue]{len(dups)}[/] doublons ({human(reclaim)} récupérables)",
+        f"[magenta]{len(empty)}[/] {plural(len(empty), 'vide', 'vides')} · "
+        f"[blue]{len(dups)}[/] {plural(len(dups), 'doublon', 'doublons')} ({human(reclaim)} récupérables)",
         title=f"dlguard {__version__}",
     ))
 
@@ -97,10 +102,10 @@ def report(entries: list[Entry]) -> None:
         console.print(t)
 
     if empty:
-        console.print(f"\n[magenta]{len(empty)} fichiers vides[/] (installeurs cassés) : "
+        console.print(f"\n[magenta]{len(empty)} {plural(len(empty), 'fichier vide', 'fichiers vides')}[/] (installeurs cassés) : "
                       "lance [bold]dlguard clean --empty[/] pour les mettre à la Corbeille.")
     if dups:
-        console.print(f"[blue]{len(dups)} doublons[/] : [bold]dlguard clean --dups[/] libère {human(reclaim)}.")
+        console.print(f"[blue]{len(dups)} {plural(len(dups), 'doublon', 'doublons')}[/] : [bold]dlguard clean --dups[/] libère {human(reclaim)}.")
 
 
 def to_json(entries: list[Entry]) -> list[dict]:
