@@ -1,59 +1,27 @@
 """Vérification de signature Authenticode et score de risque des exécutables."""
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from .scanner import Entry
 
 SIGNABLE = {".exe", ".msi", ".msix", ".appx", ".scr"}
 
-_PS_SCRIPT = r"""
-param($In, $Out)
-$paths = Get-Content -LiteralPath $In -Encoding UTF8 | ConvertFrom-Json
-$res = foreach ($p in $paths) {
-  try {
-    $s = Get-AuthenticodeSignature -LiteralPath $p -ErrorAction Stop
-    $n = $null; if ($s.SignerCertificate) { $n = $s.SignerCertificate.GetNameInfo('SimpleName', $false) }
-    $st = [string]$s.Status
-    if ($st -ne 'Valid' -and $s.SignerCertificate -and $s.SignerCertificate.NotAfter -lt (Get-Date)) { $st = 'Expired' }
-    [pscustomobject]@{ p = $p; status = $st; signer = $n }
-  } catch { [pscustomobject]@{ p = $p; status = 'Error'; signer = $null } }
-}
-ConvertTo-Json -InputObject @($res) -Compress | Out-File -LiteralPath $Out -Encoding UTF8
-"""
 
-
-def check_signatures(entries: list[Entry]) -> None:
-    """Un seul appel PowerShell pour tous les fichiers (bien plus rapide qu'un appel par fichier)."""
+def check_signatures(entries: list[Entry], workers: int = 8) -> None:
+    """Vérifie les signatures en parallèle (WinVerifyTrust libère le GIL pendant le hachage)."""
     if sys.platform != "win32":
         return
-    targets = [e for e in entries if e.path.suffix.lower() in SIGNABLE and e.size > 0]
-    if not targets:
-        return
-    with tempfile.TemporaryDirectory() as tmp:
-        t = Path(tmp)
-        (t / "check.ps1").write_text(_PS_SCRIPT, encoding="utf-8-sig")
-        (t / "in.json").write_text(json.dumps([str(e.path) for e in targets]), encoding="utf-8")
-        subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-             str(t / "check.ps1"), str(t / "in.json"), str(t / "out.json")],
-            capture_output=True, timeout=600,
-        )
-        out = t / "out.json"
-        if not out.exists():
-            return
-        results = json.loads(out.read_text(encoding="utf-8-sig") or "[]")
-    by_path = {r["p"]: r for r in results}
-    for e in targets:
-        r = by_path.get(str(e.path))
-        if r:
-            e.signature, e.signer = r["status"], r["signer"]
+    from concurrent.futures import ThreadPoolExecutor
 
+    from .winsig import verify
+
+    targets = [e for e in entries if e.path.suffix.lower() in SIGNABLE and e.size > 0]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for e, (status, signer) in zip(targets, pool.map(lambda e: verify(str(e.path)), targets)):
+            e.signature, e.signer = status, signer
 
 _DOUBLE_EXT = re.compile(
     r"\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|mp[34]|txt|zip|rar)\.(exe|scr|bat|cmd|msi|ps1)$", re.I

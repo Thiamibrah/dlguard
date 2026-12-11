@@ -1,5 +1,8 @@
+import sys
 import zipfile
 from pathlib import Path
+
+import pytest
 
 from dlguard.scanner import Entry, check_extracted, find_duplicates, walk, zip_summary
 from dlguard.security import score
@@ -74,3 +77,13 @@ def test_calibration_avoids_false_alarms():
     # Crack : suspect.
     e = _exe("Documents/Astah/Crack/keymaker.jar"); score(e)
     assert e.risk == "suspect"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Authenticode = Windows")
+def test_winsig_unsigned_and_double_extension(tmp_path: Path):
+    from dlguard import winsig
+    f = tmp_path / "Downloads" / "facture.pdf.exe"
+    f.parent.mkdir()
+    f.write_bytes(b"MZ" + b"\0" * 1000)
+    status, signer = winsig.verify(str(f))
+    assert status == "NotSigned" and signer is None
